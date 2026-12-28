@@ -8,10 +8,11 @@
 <title>和噜噜下五子棋</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  button { touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   html, body { margin: 0; padding: 0; }
   body {
     min-height: 100dvh;
-    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
     background:
       radial-gradient(circle at 12% 18%, rgba(255,196,86,.28) 0 3px, transparent 4px),
       radial-gradient(circle at 86% 12%, rgba(255,196,86,.22) 0 2px, transparent 3px),
@@ -420,6 +421,28 @@
     scoreEl.innerHTML = "你胜 <b>" + wins.player + "</b> · 噜噜胜 <b>" + wins.ai + "</b> · 平 <b>" + wins.draw + "</b>";
   }
 
+  /* 微信等 webview 里 click 可能不触发或延迟：pointerdown / touchend / click
+     三重绑定，同一次点按只执行一次——先到的事件执行，其后 3 秒内不同类型
+     的合成事件（touchend、click）忽略；同类型事件视为新的一次点按
+     （连点悔棋、键盘回车触发的 click 不受影响）。 */
+  function bindTap(el, handler) {
+    var lastTime = 0, lastType = "";
+    function fire(e) {
+      var now = Date.now();
+      if (e.type !== lastType && now - lastTime < 3000) {
+        if (e.cancelable) e.preventDefault();
+        return;
+      }
+      lastTime = now;
+      lastType = e.type;
+      if (e.type !== "click" && e.cancelable) e.preventDefault();
+      handler(e);
+    }
+    el.addEventListener("pointerdown", fire);
+    el.addEventListener("touchend", fire);
+    el.addEventListener("click", fire);
+  }
+
   /* ---------- 棋盘 ---------- */
   function buildBoard() {
     boardEl.innerHTML = "";
@@ -432,7 +455,7 @@
         b.setAttribute("role", "gridcell");
         b.setAttribute("aria-label", "第" + (y + 1) + "行第" + (x + 1) + "列");
         b.dataset.x = x; b.dataset.y = y;
-        b.addEventListener("click", onCell);
+        bindTap(b, onCell);
         boardEl.appendChild(b);
         cells.push(b);
       }
@@ -760,7 +783,7 @@
 
   /* ---------- 控件 ---------- */
   document.querySelectorAll(".levels button").forEach(function (btn) {
-    btn.addEventListener("click", function () {
+    bindTap(btn, function () {
       if (btn.dataset.level === level && !over && history.length === 0) return;
       level = btn.dataset.level;
       document.querySelectorAll(".levels button").forEach(function (b) {
@@ -770,11 +793,11 @@
     });
   });
 
-  document.getElementById("restart").addEventListener("click", function () {
+  bindTap(document.getElementById("restart"), function () {
     newGame("restart");
   });
 
-  undoBtn.addEventListener("click", function () {
+  bindTap(undoBtn, function () {
     if (thinking || history.length === 0) return;
     // 撤一回合：噜噜的白子 + 你刚才的黑子（若刚下完获胜则只撤黑子）
     var steps = history[history.length - 1].player === WHITE ? 2 : 1;
